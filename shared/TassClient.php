@@ -13,7 +13,7 @@ final class TassClient
     public const HOST = 'https://tass.ru';
     public const UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36';
     /** Виртуальное время для JS: сайт должен дорисовать карточки. */
-    public const VIRTUAL_TIME_MS = 15000;
+    public const PAGE_TIMEOUT_MS = 10000;
 
     public static function baseUrl(): string
     {
@@ -50,13 +50,16 @@ final class TassClient
         }
         $profile = sys_get_temp_dir() . '/chrome-tass-' . getmypid() . '-' . substr(md5($url), 0, 8);
         $cmd = implode(' ', [
+            // Жёсткий потолок: Chrome с бесконечной лентой может не выйти сам (проверено 2026-12-06).
+            'timeout', '--kill-after=5', '30',
             escapeshellarg($chrome),
             '--headless=new', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage',
             '--disable-blink-features=AutomationControlled',
             '--user-data-dir=' . escapeshellarg($profile),
-            '--window-size=1920,1080',
             '--user-agent=' . escapeshellarg(self::UA),
-            '--dump-dom', '--timeout=30000', '--virtual-time-budget=' . self::VIRTUAL_TIME_MS,
+            // Без --virtual-time-budget: на бесконечной ленте поиска виртуальное время не наступает,
+            // Chrome висит > 40 с и игнорирует --timeout. С одним --timeout результаты за ~3 с.
+            '--dump-dom', '--timeout=' . self::PAGE_TIMEOUT_MS,
             escapeshellarg($url),
         ]);
         $out = [];
@@ -147,13 +150,18 @@ final class TassClient
     public static function parseArticle(string $html, string $url): array
     {
         $title = preg_match('~<h1[^>]*>(.*?)</h1>~s', $html, $m) === 1 ? self::text($m[1]) : null;
-        $dt = preg_match('~"datePublished"\s*:\s*"([^"]+)"~', $html, $m) === 1 ? $m[1] : null;
+        // JSON-LD: в 03.12 был сырой (<script type="application/ld+json">), с 06.12 приходит
+        // экранированным внутри JS-строки (\"datePublished\":\"…\") — допускаем оба вида.
+        $dt = preg_match('~\\\\?"datePublished\\\\?"\s*:\s*\\\\?"([^"\\\\]+)~', $html, $m) === 1 ? $m[1] : null;
         $lead = preg_match('~<meta property="og:description" content="([^"]*)"~', $html, $m) === 1 ? html_entity_decode($m[1], ENT_QUOTES, 'UTF-8') : null;
+        // Абзацы: тег был <div> (03.12), стал <p> со <span> внутри (06.12) — берём оба.
+        // В футере юридические абзацы с тем же классом — тело статьи обрезаем до футера.
+        $body = preg_split('~<[^>]*class="[^"]*FooterLayout_~', $html, 2)[0];
         $paras = [];
-        if (preg_match_all('~<div class="Paragraph_paragraph__\w+"[^>]*>(.*?)</div>~s', $html, $mm) !== false) {
-            foreach ($mm[1] as $p) {
+        if (preg_match_all('~<(p|div) class="Paragraph_paragraph__\w+"[^>]*>(.*?)</\1>~s', $body, $mm) !== false) {
+            foreach ($mm[2] as $p) {
                 $t = self::text($p);
-                if ($t !== '') {
+                if ($t !== '' && !str_starts_with($t, '©')) {
                     $paras[] = $t;
                 }
             }

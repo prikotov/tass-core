@@ -33,6 +33,14 @@ $art = TassClient::parseArticle($a, 'x');
 check(str_starts_with((string)$art['title'], 'Петербургская биржа') && $art['date'] === '2026-11-20' && ($art['lead'] ?? '') !== '', 'parseArticle: title, date, lead');
 check(count($art['paragraphs']) === 4 && mb_strlen($art['text'], 'UTF-8') > 1000 && !str_contains($art['text'], '<'), 'parseArticle: абзацы без тегов');
 
+// parseArticle — разметка 06.12: <p> со <span> вместо <div>, JSON-LD экранирован внутри JS-строки,
+// в футере юридические абзацы с тем же классом (tests/fixtures/article-p.html — живая страница 28339405)
+$a2 = (string)file_get_contents($skill . '/tests/fixtures/article-p.html');
+check($a2 !== '', 'fixture article-p.html прочитан');
+$art2 = TassClient::parseArticle($a2, 'x');
+check($art2['date'] === '2026-11-20' && str_ends_with((string)$art2['datetime'], '+03:00') && ($art2['lead'] ?? '') !== '', 'parseArticle (06.12): date из экранированного JSON-LD, lead');
+check(count($art2['paragraphs']) === 3 && !str_contains($art2['text'], '©') && !str_contains($art2['text'], 'Свидетельство о регистрации') && !str_contains($art2['text'], '<'), 'parseArticle (06.12): <p>-абзацы, без юридических абзацев футера');
+
 // CLI-отказы (до Chrome)
 $run = static function (string $script, string $args) use ($skill): array {
     exec('php ' . escapeshellarg($skill . '/scripts/' . $script) . ' ' . $args . ' 2>/dev/null', $o, $rc);

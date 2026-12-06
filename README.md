@@ -17,7 +17,7 @@
 ## Зависимости
 
 - PHP 8.4+ с `ext-mbstring`. Без composer.
-- `google-chrome` или `chromium` в PATH (или `TASS_CORE_CHROME`). Один запрос ≈ 30 с.
+- `google-chrome` или `chromium` в PATH (или `TASS_CORE_CHROME`). Один запрос ≈ 3 с (жёсткий потолок 35 с).
 
 ## Установка
 
@@ -46,7 +46,7 @@ ln -s /path/to/tass-core .agents/skills/tass-core
 ## Правила
 
 - Read-only: навык читает сайт, ничего не отправляет.
-- Дорого: 30 с на страницу — сначала `news-rss-core`.
+- Каждый запрос запускает Chrome (~3 с) — для свежих лент сначала `news-rss-core`.
 - Любая новость — с ссылкой и датой; публикация ≠ факт.
 
 Подробнее — [SKILL.md](SKILL.md).
